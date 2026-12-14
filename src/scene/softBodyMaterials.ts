@@ -8,7 +8,7 @@ export interface SoftBodyUniforms {
   uRippleAmp: { value: number };
 }
 
-export type SoftBodyShaderKind = 'skin' | 'cloth' | 'hair' | 'ball';
+export type SoftBodyShaderKind = 'skin' | 'skinnedLimb' | 'cloth' | 'hair' | 'ball';
 
 export interface SoftBodyMaterialHandle<T extends THREE.MeshStandardMaterial> {
   material: T;
@@ -67,13 +67,22 @@ varying vec3 vSbViewPos;
 `;
 
     let vertexDeform = '';
+    let deformAfterSkinning = false;
     if (kind === 'skin') {
       // Smooth muscle-belly soft-body inertia & subtle volume-preserving radial bulge
       vertexDeform = `
   float belly = sin(clamp(uv.y, 0.0, 1.0) * 3.14159265);
-  float radialBulge = 1.0 - clamp(uInertia.y * 3.2, -0.1, 0.1) * belly;
+  float radialBulge = 1.0 - clamp(uInertia.y * 2.6, -0.08, 0.08) * belly;
   transformed.xz *= radialBulge;
-  transformed += uInertia * (0.48 * belly);
+  transformed += uInertia * (0.38 * belly);
+`;
+    } else if (kind === 'skinnedLimb') {
+      // Two-segment continuous GPU-skinned limb: pinned at proximal (0), joint (0.5), and distal (1.0);
+      // organic muscle-belly inertia peaks at mid-thigh/biceps (0.25) and mid-calf/forearm (0.75)
+      deformAfterSkinning = true;
+      vertexDeform = `
+  float limbBelly = abs(sin(clamp(uv.y, 0.0, 1.0) * 6.2831853));
+  transformed += uInertia * (0.42 * limbBelly);
 `;
     } else if (kind === 'cloth') {
       // Soft-body cloth hem drape: anchored near collar/waistband, free fabric ripples & billows at cuff/hem
@@ -97,14 +106,21 @@ varying vec3 vSbViewPos;
     }
 
     shader.vertexShader = vertexHeader + shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>\n${vertexDeform}`
-    );
+    if (deformAfterSkinning) {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <skinning_vertex>',
+        `#include <skinning_vertex>\n${vertexDeform}`
+      );
+    } else {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\n${vertexDeform}`
+      );
+    }
     shader.vertexShader = shader.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
-  vSbViewNormal = normalize(normalMatrix * objectNormal);
+  vSbViewNormal = normalize(transformedNormal);
   vSbViewPos = -mvPosition.xyz;`
     );
 

@@ -24,19 +24,19 @@ export function createCourtEnvironment(
   scene.background = new THREE.Color(0x0b0e14);
   scene.fog = new THREE.FogExp2(0x0b0e14, 0.068);
 
-  // 1. Pro Maple Hardwood Court Floor (satin clearcoat varnish)
+  // 1. Pro Maple Hardwood Court Floor (Nano Banana photogrammetry + satin clearcoat varnish)
   const hardwood = createHardwoodTextures(maxAnisotropy);
   const floorGeo = new THREE.PlaneGeometry(24, 24);
   const floorMat = new THREE.MeshPhysicalMaterial({
     map: hardwood.map,
     bumpMap: hardwood.bumpMap,
-    bumpScale: 0.008,
+    bumpScale: 0.0065,
     roughnessMap: hardwood.roughnessMap,
     color: 0xffffff,
-    roughness: 0.42,
-    metalness: 0.04,
-    clearcoat: isSoftwareGl ? 0.12 : 0.35,
-    clearcoatRoughness: 0.28,
+    roughness: 0.44,
+    metalness: 0.03,
+    clearcoat: isSoftwareGl ? 0.14 : 0.42,
+    clearcoatRoughness: 0.24,
   });
   const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -136,11 +136,14 @@ export function createCourtEnvironment(
     depthWrite: false,
   });
 
-  const footShadowGeo = new THREE.CircleGeometry(0.24, 24);
+  const footShadowGeo = new THREE.CircleGeometry(0.11, 24);
+  footShadowGeo.scale(1.0, 2.05, 1.0);
   const leftFootShadow = new THREE.Mesh(footShadowGeo, contactMatFoot);
+  leftFootShadow.rotation.order = 'YXZ';
   leftFootShadow.rotation.x = -Math.PI / 2;
   leftFootShadow.position.y = 0.008;
   const rightFootShadow = new THREE.Mesh(footShadowGeo, contactMatFoot);
+  rightFootShadow.rotation.order = 'YXZ';
   rightFootShadow.rotation.x = -Math.PI / 2;
   rightFootShadow.position.y = 0.008;
 
@@ -226,10 +229,13 @@ export function createCourtEnvironment(
     timingPulse: number,
     timingColorHex: number
   ) => {
-    leftFootShadow.position.x = pose.leftAnkle.x;
-    leftFootShadow.position.z = pose.leftAnkle.z + 0.05;
-    rightFootShadow.position.x = pose.rightAnkle.x;
-    rightFootShadow.position.z = pose.rightAnkle.z + 0.05;
+    leftFootShadow.position.x = pose.leftAnkle.x + Math.sin(pose.leftFootYaw) * 0.075;
+    leftFootShadow.position.z = pose.leftAnkle.z + Math.cos(pose.leftFootYaw) * 0.075;
+    leftFootShadow.rotation.y = pose.leftFootYaw;
+
+    rightFootShadow.position.x = pose.rightAnkle.x + Math.sin(pose.rightFootYaw) * 0.075;
+    rightFootShadow.position.z = pose.rightAnkle.z + Math.cos(pose.rightFootYaw) * 0.075;
+    rightFootShadow.rotation.y = pose.rightFootYaw;
 
     // Ball contact shadow shrinks & darkens as ball approaches hardwood
     const heightAboveFloor = Math.max(0, pose.ballPos.y - BALL_RADIUS);
