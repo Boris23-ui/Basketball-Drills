@@ -8,7 +8,14 @@ export interface SoftBodyUniforms {
   uRippleAmp: { value: number };
 }
 
-export type SoftBodyShaderKind = 'skin' | 'skinnedLimb' | 'cloth' | 'hair' | 'ball';
+export type SoftBodyShaderKind =
+  | 'skin'
+  | 'skinnedLimb'
+  | 'cloth'
+  | 'hair'
+  | 'ball'
+  | 'clayResin'
+  | 'clayCloth';
 
 export interface SoftBodyMaterialHandle<T extends THREE.MeshStandardMaterial> {
   material: T;
@@ -18,8 +25,8 @@ export interface SoftBodyMaterialHandle<T extends THREE.MeshStandardMaterial> {
 /**
  * Extends a standard PBR material via `onBeforeCompile` with:
  * - Real-time GPU vertex soft-body deformation (muscle/tissue inertia, cloth drape billow, ball ripple)
- * - Anime-human subsurface warmth on skin and crisp cinematic Fresnel silhouette rim lighting
- * Preserves full Three.js PBR lighting, RoomEnvironment IBL, bump maps, and shadows.
+ * - Studio Cycles-grade clay velvet wrap-diffuse + grazing Fresnel rim light (preserving baked crevice AO)
+ * Preserves full Three.js PBR lighting, RoomEnvironment IBL, bump maps, vertex-color AO, and shadows.
  */
 export function createSoftBodyMaterial<T extends THREE.MeshStandardMaterial>(
   material: T,
@@ -29,6 +36,8 @@ export function createSoftBodyMaterial<T extends THREE.MeshStandardMaterial>(
     rimStrength?: number;
     sssStrength?: number;
     clothInvertV?: boolean;
+    skinned?: boolean;
+    clayWrapStrength?: number;
   }
 ): SoftBodyMaterialHandle<T> {
   const uniforms: SoftBodyUniforms = {
@@ -40,11 +49,25 @@ export function createSoftBodyMaterial<T extends THREE.MeshStandardMaterial>(
   };
 
   const rimColor = options?.rimColor ?? new THREE.Color(0xc7dcff);
-  const rimStrength = options?.rimStrength ?? (kind === 'skin' ? 0.24 : kind === 'hair' ? 0.34 : 0.16);
+  const rimStrength =
+    options?.rimStrength ??
+    (kind === 'skin'
+      ? 0.24
+      : kind === 'hair'
+        ? 0.34
+        : kind === 'clayResin'
+          ? 0.14
+          : kind === 'clayCloth'
+            ? 0.11
+            : 0.16);
   const sssStrength = options?.sssStrength ?? (kind === 'skin' ? 0.14 : 0.0);
+  const clayWrapStrength =
+    options?.clayWrapStrength ?? (kind === 'clayResin' ? 0.11 : kind === 'clayCloth' ? 0.08 : 0.0);
   const clothInvert = options?.clothInvertV ? 1.0 : 0.0;
+  const isSkinned = Boolean(options?.skinned || kind === 'skinnedLimb');
 
-  material.customProgramCacheKey = () => `softbody_${kind}_${clothInvert}`;
+  material.customProgramCacheKey = () =>
+    `softbody_${kind}_${clothInvert}_${isSkinned ? 1 : 0}_${clayWrapStrength.toFixed(2)}`;
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uInertia = uniforms.uInertia;
@@ -55,6 +78,7 @@ export function createSoftBodyMaterial<T extends THREE.MeshStandardMaterial>(
     shader.uniforms.uRimColor = { value: rimColor };
     shader.uniforms.uRimStrength = { value: rimStrength };
     shader.uniforms.uSssStrength = { value: sssStrength };
+    shader.uniforms.uClayWrap = { value: clayWrapStrength };
 
     const vertexHeader = `
 uniform vec3 uInertia;
@@ -64,10 +88,11 @@ uniform float uRipplePhase;
 uniform float uRippleAmp;
 varying vec3 vSbViewNormal;
 varying vec3 vSbViewPos;
+varying float vSbCreviceAo;
 `;
 
     let vertexDeform = '';
-    let deformAfterSkinning = false;
+    let deformAfterSkinning = isSkinned;
     if (kind === 'skin') {
       // Smooth muscle-belly soft-body inertia & subtle volume-preserving radial bulge
       vertexDeform = `
@@ -96,6 +121,20 @@ varying vec3 vSbViewPos;
   transformed.z += uInertia.z * (0.95 * hemWeight);
   transformed.y += uInertia.y * (0.45 * hemWeight) + clothWave * hemWeight;
 `;
+    } else if (kind === 'clayCloth') {
+      // Skin-tight activewear compression cloth: preserves sculpted fit while adding crisp subtle athletic inertia
+      vertexDeform = `
+  float fitWeight = sin(clamp(uv.y, 0.0, 1.0) * 3.14159265);
+  float microRipple = sin(uv.x * 18.84955 + uTime * 6.0) * 0.0009 * uBillow;
+  transformed += normal * (microRipple * fitWeight);
+  transformed += uInertia * (0.14 * fitWeight);
+`;
+    } else if (kind === 'clayResin') {
+      // Crisp hard-surface BJD satin-matte resin (rigid shells stay razor-accurate at socket seams, subtle core flex)
+      vertexDeform = `
+  float subtleBelly = sin(clamp(uv.y, 0.0, 1.0) * 3.14159265);
+  transformed += uInertia * (0.05 * subtleBelly);
+`;
     } else if (kind === 'ball') {
       // Radial soft-body basketball shockwave on floor/hand impact
       vertexDeform = `
@@ -104,6 +143,14 @@ varying vec3 vSbViewPos;
   transformed += normal * ripple;
 `;
     }
+
+    const aoCapture = `
+  #if defined( USE_COLOR_ALPHA ) || defined( USE_COLOR )
+    vSbCreviceAo = clamp(color.r, 0.0, 1.0);
+  #else
+    vSbCreviceAo = 1.0;
+  #endif
+`;
 
     shader.vertexShader = vertexHeader + shader.vertexShader;
     if (deformAfterSkinning) {
@@ -121,25 +168,31 @@ varying vec3 vSbViewPos;
       '#include <project_vertex>',
       `#include <project_vertex>
   vSbViewNormal = normalize(transformedNormal);
-  vSbViewPos = -mvPosition.xyz;`
+  vSbViewPos = -mvPosition.xyz;
+  ${aoCapture}`
     );
 
     const fragHeader = `
 uniform vec3 uRimColor;
 uniform float uRimStrength;
 uniform float uSssStrength;
+uniform float uClayWrap;
 varying vec3 vSbViewNormal;
 varying vec3 vSbViewPos;
+varying float vSbCreviceAo;
 `;
 
-    // Subtle warm anime-human subsurface wrap + crisp grazing Fresnel silhouette rim highlight
+    // Studio Cycles clay velvet wrap + crisp grazing Fresnel rim (gated by crevice AO so BJD socket gaps stay deep charcoal!)
     const fragEnhance = `
   vec3 sbN = normalize(vSbViewNormal);
   vec3 sbV = normalize(vSbViewPos);
   float sbNdotV = clamp(dot(sbN, sbV), 0.0, 1.0);
-  float sbRim = pow(1.0 - sbNdotV, 3.8) * uRimStrength;
-  float sbHalfWrap = pow(1.0 - sbNdotV, 2.2) * uSssStrength;
+  float sbAoMask = smoothstep(0.24, 0.88, vSbCreviceAo);
+  float sbRim = pow(1.0 - sbNdotV, 3.4) * uRimStrength * sbAoMask;
+  float sbHalfWrap = pow(1.0 - sbNdotV, 2.2) * uSssStrength * sbAoMask;
+  float sbClayVelvet = (0.35 + 0.65 * pow(1.0 - sbNdotV, 1.85)) * uClayWrap * sbAoMask;
   gl_FragColor.rgb += vec3(0.26, 0.09, 0.05) * sbHalfWrap;
+  gl_FragColor.rgb += vec3(0.76, 0.79, 0.85) * sbClayVelvet;
   gl_FragColor.rgb += uRimColor * sbRim;
 `;
 

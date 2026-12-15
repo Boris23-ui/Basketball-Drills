@@ -106,7 +106,7 @@ export function StudioHUD({
               COURTFORM
             </h1>
             <span className="truncate text-[11px] font-medium text-zinc-400">
-              PG13 · Between-the-Legs{settings.mirror ? ' · Mirror' : ''}
+              BJD Studio · Between-the-Legs{settings.mirror ? ' · Mirror' : ''}
             </span>
           </div>
 

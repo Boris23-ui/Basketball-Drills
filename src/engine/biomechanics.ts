@@ -30,18 +30,18 @@ export type TimingGrade = 'perfect' | 'good' | 'early' | 'late';
 export const BALL_RADIUS = 0.121; // Regulation NBA size 7 basketball radius (meters)
 export const IMPACT_PHASES = [0.24, 0.74] as const;
 
-// 6'8" NBA All-Star wing proportions (long fluid wingspan, athletic legs, natural head scale)
+// Studio white-model (~8.2-head) articulated BJD athletic mannequin proportions
 export const ATHLETE_DIMS = {
   footHeight: 0.095,
   shinLength: 0.465,
   thighLength: 0.475,
-  hipHalfWidth: 0.118,
-  torsoLength: 0.525,
-  shoulderHalfWidth: 0.198,
-  upperArmLength: 0.345,
-  forearmLength: 0.305,
-  neckLength: 0.068,
-  headRadius: 0.108,
+  hipHalfWidth: 0.102,
+  torsoLength: 0.515,
+  shoulderHalfWidth: 0.168,
+  upperArmLength: 0.335,
+  forearmLength: 0.295,
+  neckLength: 0.095,
+  headRadius: 0.1,
 } as const;
 
 export interface StanceConfig {

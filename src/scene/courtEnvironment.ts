@@ -33,10 +33,11 @@ export function createCourtEnvironment(
     bumpScale: 0.0065,
     roughnessMap: hardwood.roughnessMap,
     color: 0xffffff,
-    roughness: 0.44,
-    metalness: 0.03,
-    clearcoat: isSoftwareGl ? 0.14 : 0.42,
-    clearcoatRoughness: 0.24,
+    roughness: 0.58,
+    metalness: 0.02,
+    clearcoat: isSoftwareGl ? 0.08 : 0.14,
+    clearcoatRoughness: 0.48,
+    envMapIntensity: 0.3,
   });
   const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -189,14 +190,14 @@ export function createCourtEnvironment(
     pulseRingMat
   );
 
-  // 5. Three-Point Warm/Cool Studio Arena Lighting Rig
-  // Cool overhead arena sky + warm maple floor bounce fill
-  const hemiLight = new THREE.HemisphereLight(0xb8d4ff, 0x4f3522, 0.85);
+  // 5. High-Contrast Cycles-Style Studio Softbox Rig for White-Model ("白模") Sculptural Shading
+  // Low ambient hemisphere so sculpted curves (head, bust, midriff, glutes, quads, calves) cast rich midtones!
+  const hemiLight = new THREE.HemisphereLight(0xb8c8e2, 0x3b3026, 0.34);
   scene.add(hemiLight);
 
-  // Warm key directional light from front-left-high (single crisp shadow caster)
-  const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.25);
-  keyLight.position.set(3.2, 6.4, 4.2);
+  // Dominant upper-right 45° studio softbox key light (creates crisp light-to-shadow sculptural modeling)
+  const keyLight = new THREE.DirectionalLight(0xfffaf4, 2.35);
+  keyLight.position.set(3.8, 5.4, 3.0);
   if (!isSoftwareGl) {
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -212,14 +213,14 @@ export function createCourtEnvironment(
   }
   scene.add(keyLight);
 
-  // Cool rim / edge separation backlight from rear-right
-  const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.35);
-  rimLight.position.set(-3.4, 3.8, -3.6);
+  // Clean cool studio edge-separation rim light from rear-left
+  const rimLight = new THREE.DirectionalLight(0x9bc4ff, 0.85);
+  rimLight.position.set(-3.6, 3.8, -3.4);
   scene.add(rimLight);
 
-  // Subtle warm court side fill to reveal muscle contour on shadow side
-  const fillLight = new THREE.DirectionalLight(0xfde6c4, 0.55);
-  fillLight.position.set(-3.2, 2.2, 2.8);
+  // Subtle neutral shadow-side bounce fill (keeps dark studio shadows silky slate-grey without washing out form)
+  const fillLight = new THREE.DirectionalLight(0xdce4f0, 0.2);
+  fillLight.position.set(-3.8, 2.2, 2.6);
   scene.add(fillLight);
 
   scene.add(group);

@@ -54,7 +54,7 @@ const CAMERA_PRESETS: Record<
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
   portrait: { pos: [0.34, 1.24, 3.92], target: [0.0, 0.8, 0.04] },
-  pocket: { pos: [0.16, 0.72, 2.34], target: [0.0, 0.58, 0.12] },
+  pocket: { pos: [0.14, 0.78, 1.76], target: [0.0, 0.64, 0.14] },
   side: { pos: [3.48, 1.18, 0.45], target: [0.0, 0.82, 0.04] },
   top: { pos: [0.22, 3.25, 2.25], target: [0.0, 0.52, 0.04] },
 };
